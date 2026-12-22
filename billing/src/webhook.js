@@ -1,7 +1,12 @@
 // @ts-check
 
 import { claimEvent, completeEvent, failEvent } from "./claims.js";
-import { recordCheckout, refreshPurchase, refreshPurchaseOfPayment } from "./purchases.js";
+import {
+  recordCheckout,
+  refreshPurchase,
+  refreshPurchaseOfInvoice,
+  refreshPurchaseOfPayment,
+} from "./purchases.js";
 import { idOf } from "./stripe.js";
 
 /**
@@ -23,6 +28,9 @@ const payment = async (context, { payment_intent }) => {
 /** @type {Handler} */
 const subscription = (context, { id }) => refreshPurchase(context, id);
 
+/** @type {Handler} */
+const invoice = (context, { id }) => refreshPurchaseOfInvoice(context, id);
+
 /** Only the id is taken from an event. Everything else is read from Stripe. */
 const HANDLERS = Object.freeze({
   "checkout.session.completed": checkout,
@@ -31,6 +39,7 @@ const HANDLERS = Object.freeze({
   "refund.failed": payment,
   "charge.dispute.created": payment,
   "charge.dispute.closed": payment,
+  "invoice.paid": invoice,
   "customer.subscription.updated": subscription,
   "customer.subscription.deleted": subscription,
 });

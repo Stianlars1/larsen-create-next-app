@@ -29,18 +29,20 @@ export const SCHEMA_STATEMENTS = Object.freeze([
   app text NOT NULL,
   product text NOT NULL,
   price text NOT NULL,
+  item text NOT NULL DEFAULT '',
   customer_ref text NOT NULL,
   kind text NOT NULL CHECK (kind IN ('payment', 'subscription')),
   livemode boolean NOT NULL,
   status text NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'active', 'refunded', 'disputed', 'ended', 'rejected')),
+  refund_due boolean NOT NULL DEFAULT false,
   ticket integer NOT NULL DEFAULT 1,
   applied_ticket integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 )`,
   `CREATE INDEX IF NOT EXISTS billing_purchases_access
-  ON billing_purchases (app, livemode, customer_ref, product)`,
+  ON billing_purchases (app, livemode, customer_ref, product, item)`,
 ]);
 
 /** @param {Database} db */

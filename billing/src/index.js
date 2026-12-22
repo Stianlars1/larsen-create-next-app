@@ -54,7 +54,7 @@ export function createBilling({ config: input, db, env = process.env, stripeOpti
     /** @param {{ sessionId: string, customerRef: string }} visit */
     confirmCheckout: async (visit) => confirmCheckout(context(), visit),
 
-    /** @param {{ customerRef: string, product: string }} question */
+    /** @param {{ customerRef: string, product: string, item?: string }} question */
     hasAccess: async (question) => hasAccess({ config, db, mode: readMode(env) }, question),
 
     /** What is missing, and who can do it. The command line can not see the database. */

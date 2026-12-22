@@ -6,8 +6,9 @@
  * It keeps only the behaviour the package depends on, and it refuses what the
  * Stripe documentation says Stripe refuses: Managed Payments sessions with
  * parameters Stripe controls, edits to a price amount, a lookup key that is
- * already in use, and more than ten lookup keys per request. It is not proof
- * that Stripe behaves this way. Only a run against a sandbox is.
+ * already in use, a refund of a payment in dispute, and more than ten lookup
+ * keys per request. It is not proof that Stripe behaves this way. Only a run
+ * against a sandbox is.
  */
 
 import { createServer } from "node:http";
@@ -100,6 +101,7 @@ export async function startFakeStripe({ mode = "test" } = {}) {
       "sessions",
       "intents",
       "charges",
+      "refunds",
       "disputes",
       "subscriptions",
       "invoices",
@@ -122,6 +124,7 @@ export async function startFakeStripe({ mode = "test" } = {}) {
   const holds = [];
   /** @type {{ match: string, refusal: Refusal }[]} */
   const failures = [];
+  let refuseRefund = false;
 
   /** @param {Map<string, any>} table @param {string} id @param {string} what */
   const find = (table, id, what) => {
@@ -145,6 +148,13 @@ export async function startFakeStripe({ mode = "test" } = {}) {
       has_more: rows.length > start + limit,
     };
   };
+
+  /** @param {string} invoice */
+  const paymentsOf = (invoice) =>
+    page(
+      [...tables.invoicePayments.values()].filter((payment) => payment.invoice === invoice),
+      {},
+    );
 
   /** @param {any} params */
   const createPrice = (params) => {
@@ -222,15 +232,25 @@ export async function startFakeStripe({ mode = "test" } = {}) {
     if (charge.refunded) {
       throw new Refusal("Charge has already been refunded.", { code: "charge_already_refunded" });
     }
-    charge.amount_refunded += Number(params.amount ?? charge.amount - charge.amount_refunded);
+    const inDispute = [...tables.disputes.values()].some(
+      ({ payment_intent, status }) =>
+        payment_intent === intent.id && ["needs_response", "under_review", "lost"].includes(status),
+    );
+    if (inDispute) throw new Refusal("The charge is disputed.", { code: "charge_disputed" });
+    const amount = Number(params.amount ?? charge.amount - charge.amount_refunded);
+    const status = refuseRefund ? "failed" : "succeeded";
+    refuseRefund = false;
+    if (status === "succeeded") charge.amount_refunded += amount;
     charge.refunded = charge.amount_refunded >= charge.amount;
-    return {
+    const refund = {
       id: newId("re"),
       object: "refund",
-      amount: charge.amount_refunded,
+      amount,
       payment_intent: intent.id,
-      status: "succeeded",
+      status,
     };
+    tables.refunds.set(refund.id, refund);
+    return refund;
   };
 
   /**
@@ -314,6 +334,13 @@ export async function startFakeStripe({ mode = "test" } = {}) {
       }
       case "POST refunds":
         return createRefund(params);
+      case "GET refunds":
+        return page(
+          [...tables.refunds.values()]
+            .filter((refund) => refund.payment_intent === params.payment_intent)
+            .reverse(),
+          params,
+        );
       case "GET disputes":
         return page(
           [...tables.disputes.values()].filter(
@@ -345,8 +372,23 @@ export async function startFakeStripe({ mode = "test" } = {}) {
           ),
           params,
         );
-      case "GET invoices":
-        return find(tables.invoices, a, "invoice");
+      case "GET invoices": {
+        if (a) return find(tables.invoices, a, "invoice");
+        const withPayments = params.expand?.includes("data.payments");
+        return page(
+          [...tables.invoices.values()]
+            .filter(
+              ({ parent, status }) =>
+                parent.subscription_details.subscription === params.subscription &&
+                (!params.status || status === params.status),
+            )
+            .reverse() // the newest comes first
+            .map((invoice) =>
+              withPayments ? { ...invoice, payments: paymentsOf(invoice.id) } : invoice,
+            ),
+          params,
+        );
+      }
       case "GET webhook_endpoints":
         return page(
           [...tables.endpoints.values()].map(({ secret: _hidden, ...endpoint }) => endpoint),
@@ -356,6 +398,7 @@ export async function startFakeStripe({ mode = "test" } = {}) {
         if (a) {
           const endpoint = find(tables.endpoints, a, "webhook endpoint");
           if (params.enabled_events) endpoint.enabled_events = params.enabled_events;
+          if (params.metadata) Object.assign(endpoint.metadata, params.metadata);
           if (params.disabled !== undefined) {
             endpoint.status = params.disabled === "true" ? "disabled" : "enabled";
           }
@@ -452,7 +495,6 @@ export async function startFakeStripe({ mode = "test" } = {}) {
 
   /** @param {any} subscription @param {number} amount @param {boolean} settled */
   const createInvoice = (subscription, amount, settled) => {
-    const intent = createIntent({}, amount, settled);
     const invoice = {
       id: newId("in"),
       object: "invoice",
@@ -463,6 +505,9 @@ export async function startFakeStripe({ mode = "test" } = {}) {
       status: settled ? "paid" : "open",
     };
     tables.invoices.set(invoice.id, invoice);
+    subscription.latest_invoice = invoice.id;
+    if (amount === 0) return null; // nothing to pay, so there is no payment
+    const intent = createIntent({}, amount, settled);
     const payment = {
       id: newId("inpay"),
       object: "invoice_payment",
@@ -471,7 +516,6 @@ export async function startFakeStripe({ mode = "test" } = {}) {
       status: settled ? "paid" : "open",
     };
     tables.invoicePayments.set(payment.id, payment);
-    subscription.latest_invoice = invoice.id;
     return intent;
   };
 
@@ -528,8 +572,26 @@ export async function startFakeStripe({ mode = "test" } = {}) {
       return session;
     },
 
-    /** @param {any} subscription */
-    renew: (subscription) => createInvoice(subscription, 100, true),
+    /**
+     * A new period. Stripe makes the invoice about an hour before it charges it.
+     *
+     * @param {any} subscription
+     * @param {{ amount?: number, settled?: boolean }} [options]
+     */
+    renew: (subscription, { amount = 100, settled = true } = {}) =>
+      createInvoice(subscription, amount, settled),
+
+    /** The latest invoice is paid after all. @param {any} subscription */
+    payInvoice(subscription) {
+      const invoice = tables.invoices.get(subscription.latest_invoice);
+      invoice.status = "paid";
+      for (const payment of tables.invoicePayments.values()) {
+        if (payment.invoice !== invoice.id) continue;
+        payment.status = "paid";
+        tables.intents.get(payment.payment.payment_intent).status = "succeeded";
+      }
+      return invoice;
+    },
 
     /** @param {string} intentId @param {number} [amount] */
     refund(intentId, amount) {
@@ -537,12 +599,29 @@ export async function startFakeStripe({ mode = "test" } = {}) {
       return tables.charges.get(tables.intents.get(intentId).latest_charge);
     },
 
-    /** The bank turned the refund down, so the money is back with the seller. @param {string} intentId */
-    failRefund(intentId) {
-      const charge = tables.charges.get(tables.intents.get(intentId).latest_charge);
-      charge.amount_refunded = 0;
-      charge.refunded = false;
-      return { id: newId("re"), object: "refund", payment_intent: intentId, status: "failed" };
+    /** The next refund is made, and has failed already in the answer. */
+    refuseNextRefund() {
+      refuseRefund = true;
+    },
+
+    /**
+     * The bank turned the refund down, so the money is back with the seller.
+     * Stripe does not say whether the charge still counts as refunded.
+     *
+     * @param {string} intentId
+     * @param {{ chargeStaysRefunded?: boolean }} [options]
+     */
+    failRefund(intentId, { chargeStaysRefunded = false } = {}) {
+      const refund = [...tables.refunds.values()].findLast(
+        ({ payment_intent }) => payment_intent === intentId,
+      );
+      refund.status = "failed";
+      if (!chargeStaysRefunded) {
+        const charge = tables.charges.get(tables.intents.get(intentId).latest_charge);
+        charge.amount_refunded -= refund.amount;
+        charge.refunded = false;
+      }
+      return refund;
     },
 
     /** @param {string} intentId @param {string} [status] */

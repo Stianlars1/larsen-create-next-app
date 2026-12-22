@@ -56,10 +56,11 @@ export const idOf = (reference) =>
 export const isStripeError = (error, code) =>
   error instanceof Stripe.errors.StripeError && error.code === code;
 
-/** The marks that tie a Stripe object to an app, a product, and a buyer. */
+/** The marks that tie a Stripe object to an app, a product, an item, and a buyer. */
 export const MARK = Object.freeze({
   app: "billing_app",
   product: "billing_product",
   price: "billing_price",
+  item: "billing_item",
   customerRef: "billing_ref",
 });

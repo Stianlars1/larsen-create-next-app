@@ -303,15 +303,23 @@ Stripe id belongs in it.
   Live also needs `--live`, a live key, and `--confirm <app>`. Prices are found
   by lookup key, `<app>.<product>.<price>`. New terms make a new price that
   takes over the lookup key. The old price stays for those who bought it.
+  Products and prices that are no longer in the file are named and left alone.
 - `webhook` checks the signature, the mode, and the app, and handles each event
   once. Only the id is taken from an event. The state is read from Stripe, and
-  an older reading never overwrites a newer one.
+  an older reading never overwrites a newer one. The command that sets up the
+  endpoint marks it with the app, and sends live secrets to production only.
 - `checkout` opens Stripe Checkout. The buyer is never charged another price
-  than the file says.
+  than the file says, and never for something that is already paid or still
+  running. A product with `perItem` is bought once for each item the app names,
+  and the item is then part of every question about access.
 - `access` answers whether a buyer has paid. A full refund, an open or lost
-  dispute, or an ended membership removes access.
+  dispute, or an ended membership removes access. A membership follows its last
+  paid period, so an unpaid renewal does not undo a refund. A dispute counts for
+  every period.
 - `doctor` lists what is missing and who can do it. It never counts what it can
-  not check as done.
+  not check as done. Inside the app it also lists purchases a person must put
+  right: a failed refund to a buyer who was turned away, the same thing bought
+  twice, and a refunded or disputed membership that is still charged.
 
 `BILLING_MODE` is `test` or `live` and has no default. `NODE_ENV` is not used,
 because it is `production` in a Vercel preview too. The mode, the key, and each
@@ -320,7 +328,11 @@ event must agree.
 Without Managed Payments a product is sold in Norway only. Checkout has no
 setting for this, so the app must state the buyer's country before checkout
 opens. A buyer who then enters an address abroad gets no access, the payment is
-refunded, and a subscription is canceled.
+refunded, and a subscription is canceled. The rejection is stored before any of
+that, and no later event can turn it into access. A refund that has failed is
+never tried again automatically.
+
+How an app uses the package is in [billing/README.md](billing/README.md).
 
 ```bash
 cd billing

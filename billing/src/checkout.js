@@ -3,7 +3,7 @@
 import { resolvePrice } from "./catalog.js";
 import { HOME_COUNTRY, findPrice } from "./config.js";
 import { BillingError } from "./errors.js";
-import { hasActivePurchase } from "./purchases.js";
+import { findStandingPurchase } from "./purchases.js";
 import { MARK } from "./stripe.js";
 
 /**
@@ -15,6 +15,8 @@ import { MARK } from "./stripe.js";
  * @property {string} customerRef Who gets the access: the signed-in user's id,
  *   or a random id the app keeps in a cookie. Never an e-mail address, and
  *   never something the buyer can choose.
+ * @property {string} [item] The app's own id for the thing this purchase
+ *   unlocks. Required for a product with `perItem`, and refused for others.
  * @property {string} successUrl Stripe adds `session_id` to it.
  * @property {string} cancelUrl
  * @property {string} [country] Where the buyer lives, as two capital letters.
@@ -23,16 +25,35 @@ import { MARK } from "./stripe.js";
  */
 
 /** Stripe's limit for metadata is 500, for a client reference 200. */
-const CUSTOMER_REF = /^[A-Za-z0-9_-]{1,200}$/;
+const REFERENCE = /^[A-Za-z0-9_-]{1,200}$/;
 
 /** @param {unknown} value */
 export function assertCustomerRef(value) {
-  if (typeof value !== "string" || !CUSTOMER_REF.test(value)) {
+  if (typeof value !== "string" || !REFERENCE.test(value)) {
     throw new BillingError(
       "invalid-customer-ref",
       "customerRef must be 1 to 200 letters, digits, underscores, or hyphens.",
     );
   }
+}
+
+/**
+ * Which thing a purchase or a question is about. A forgotten item is an error
+ * and not a "no", because the buyer has paid and the app asks the wrong way.
+ *
+ * @param {import("./config.js").ProductDefinition} product
+ * @param {unknown} item
+ * @returns {string} empty when the purchase covers the whole product
+ */
+export function readItem(product, item) {
+  if (!product.perItem && item === undefined) return "";
+  if (product.perItem && typeof item === "string" && REFERENCE.test(item)) return item;
+  throw new BillingError(
+    "invalid-item",
+    product.perItem
+      ? `${product.key} is sold per item. item must be 1 to 200 letters, digits, underscores, or hyphens.`
+      : `${product.key} is not sold per item. Leave item out, or set perItem in the file.`,
+  );
 }
 
 /**
@@ -46,11 +67,23 @@ export async function createCheckout(context, order) {
   const { config, stripe } = context;
   const { product, price } = findPrice(config, order.product, order.price);
   assertCustomerRef(order.customerRef);
+  const item = readItem(product, order.item);
   const successUrl = returnUrl(order.successUrl, { withSessionId: true });
   const cancelUrl = returnUrl(order.cancelUrl);
   if (!product.managed) assertSoldHere(order.country);
-  if (await hasActivePurchase(context, { customerRef: order.customerRef, product: product.key })) {
+  const standing = await findStandingPurchase(context, {
+    customerRef: order.customerRef,
+    product: product.key,
+    item,
+  });
+  if (standing === "active") {
     throw new BillingError("already-has-access", `This buyer already has ${product.key}.`);
+  }
+  if (standing) {
+    throw new BillingError(
+      "still-running",
+      `This buyer has a purchase of ${product.key} that is ${standing}. A second one would charge twice.`,
+    );
   }
 
   // Stripe does not copy metadata from the session to what the buyer pays, so
@@ -60,6 +93,7 @@ export async function createCheckout(context, order) {
     [MARK.product]: product.key,
     [MARK.price]: price.key,
     [MARK.customerRef]: order.customerRef,
+    ...(item ? { [MARK.item]: item } : {}),
   };
   /** @type {SessionCreateParams} */
   const params = {

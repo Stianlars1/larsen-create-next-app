@@ -84,12 +84,19 @@ async function run({ argv, cwd, env, write, stripeOptions }) {
 
   write(`${config.app}, ${mode}, ${await accountName(stripe)}\n`);
   if (command === "catalog") {
-    const { changes, otherApps } =
+    const { changes, extras, otherApps } =
       action === "apply"
         ? await applyCatalog({ stripe, config, mode, confirm })
         : await planCatalog({ stripe, config });
     if (otherApps.length > 0) write(`This account also holds: ${otherApps.join(", ")}\n`);
-    if (changes.length === 0) return finish("Stripe already matches the file.\n");
+    if (extras.length > 0) write(`Not in the file, and left as it is: ${extras.join(", ")}\n`);
+    if (changes.length === 0) {
+      return finish(
+        extras.length > 0
+          ? "Everything in the file is at Stripe.\n"
+          : "Stripe already matches the file.\n",
+      );
+    }
     for (const change of changes) write(`${change.action} ${change.key}: ${change.detail}\n`);
     return finish(action === "apply" ? `${changes.length} changes made.\n` : NOTHING_WRITTEN);
   }
@@ -100,16 +107,27 @@ async function run({ argv, cwd, env, write, stripeOptions }) {
   if (environment !== "production" && environment !== "preview") {
     throw new BillingError("invalid-command", "--vercel-env must be production or preview.");
   }
+  if (mode === "live" && environment === "preview") {
+    throw new BillingError("invalid-command", "Live payment belongs in production only.");
+  }
   const secrets = vercelSecrets({ environment, cwd, env });
-  const { action: needed } =
+  const { action: needed, others } =
     action === "apply"
       ? await applyEndpoint({ stripe, config, mode, url, confirm, secrets })
-      : await planEndpoint({ stripe, url });
+      : await planEndpoint({ stripe, config, url });
   if (needed === "none") return finish(`${url} is already set up.\n`);
+  if (needed === "create") {
+    for (const other of others) {
+      write(
+        `${other} also belongs to ${config.app}. If it is served from Vercel (${environment}), ` +
+          "its secret is replaced and its deliveries will fail. Then delete it at Stripe.\n",
+      );
+    }
+  }
   write(
     needed === "create"
       ? `create ${url}, and store its secret in Vercel (${environment})\n`
-      : `repair ${url}: enable it, with every event this package handles\n`,
+      : `repair ${url}: enable it, with every event this package handles, marked ${config.app}\n`,
   );
   return finish(action === "apply" ? "Done.\n" : NOTHING_WRITTEN);
 }

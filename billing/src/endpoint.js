@@ -13,6 +13,7 @@ import { WEBHOOK_EVENTS } from "./webhook.js";
  * input: it is never printed, and never part of a command line.
  *
  * @typedef {import("stripe").Stripe.WebhookEndpoint} WebhookEndpoint
+ * @typedef {import("./config.js").AppConfig} AppConfig
  * @typedef {"production" | "preview"} VercelEnvironment
  */
 
@@ -30,31 +31,43 @@ export async function listEndpoints(stripe) {
   return endpoints;
 }
 
-/** @param {WebhookEndpoint} endpoint */
-export function isEndpointReady({ enabled_events: events, status }) {
+/** @param {WebhookEndpoint} endpoint @param {AppConfig} config */
+export function isEndpointReady({ enabled_events: events, metadata, status }, config) {
   return (
     status === "enabled" &&
+    metadata[MARK.app] === config.app &&
     (events.includes("*") || WEBHOOK_EVENTS.every((event) => events.includes(event)))
   );
 }
 
 /**
- * @param {{ stripe: import("./stripe.js").StripeClient, url: string }} options
- * @returns {Promise<{ action: "create" | "repair" | "none", existing?: WebhookEndpoint }>}
+ * `others` are the app's enabled endpoints on other addresses. Each has its own
+ * secret, and one Vercel environment holds only one.
+ *
+ * @param {{ stripe: import("./stripe.js").StripeClient, config: AppConfig, url: string }} options
+ * @returns {Promise<{ action: "create" | "repair" | "none", existing?: WebhookEndpoint, others: string[] }>}
  */
-export async function planEndpoint({ stripe, url }) {
+export async function planEndpoint({ stripe, config, url }) {
   if (!URL.canParse(url) || new URL(url).protocol !== "https:") {
     throw new BillingError("invalid-url", "--url must be the complete https address of the webhook.");
   }
-  const existing = (await listEndpoints(stripe)).find((endpoint) => endpoint.url === url);
-  if (!existing) return { action: "create" };
-  return { action: isEndpointReady(existing) ? "none" : "repair", existing };
+  const endpoints = await listEndpoints(stripe);
+  const others = endpoints
+    .filter(({ metadata, status }) => status === "enabled" && metadata[MARK.app] === config.app)
+    .flatMap((endpoint) => (endpoint.url === url ? [] : endpoint.url));
+  const existing = endpoints.find((endpoint) => endpoint.url === url);
+  if (!existing) return { action: "create", others };
+  const owner = existing.metadata[MARK.app];
+  if (owner && owner !== config.app) {
+    throw new BillingError("other-app-endpoint", `${url} belongs to ${owner}, not ${config.app}.`);
+  }
+  return { action: isEndpointReady(existing, config) ? "none" : "repair", existing, others };
 }
 
 /**
  * @param {object} options
  * @param {import("./stripe.js").StripeClient} options.stripe
- * @param {import("./config.js").AppConfig} options.config
+ * @param {AppConfig} options.config
  * @param {import("./stripe.js").Mode} options.mode
  * @param {string} options.url
  * @param {string} [options.confirm]
@@ -62,11 +75,12 @@ export async function planEndpoint({ stripe, url }) {
  */
 export async function applyEndpoint({ stripe, config, mode, url, confirm, secrets }) {
   assertLiveConfirmed({ config, mode, confirm });
-  const plan = await planEndpoint({ stripe, url });
+  const plan = await planEndpoint({ stripe, config, url });
   if (plan.action === "repair" && plan.existing) {
     await stripe.v1.webhookEndpoints.update(plan.existing.id, {
       enabled_events: [...WEBHOOK_EVENTS],
       disabled: false,
+      metadata: { [MARK.app]: config.app },
     });
   }
   if (plan.action === "create") {

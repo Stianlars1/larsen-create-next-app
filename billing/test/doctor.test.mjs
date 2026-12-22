@@ -48,3 +48,33 @@ test("Managed Payments is only mentioned when a product uses it", async (t) => {
   const { billing } = await startApp(t, { config });
   assert.equal(byId(await billing.doctor())["managed-payments"], undefined);
 });
+
+test("another app's endpoint does not count, and an unmarked one is named", async (t) => {
+  const { billing, fake } = await startApp(t);
+  const endpoint = { enabled_events: ["*"] };
+  await fake.stripe.v1.webhookEndpoints.create({
+    ...endpoint,
+    url: "https://second-app.test/hook",
+    metadata: { billing_app: "second-app" },
+  });
+  assert.equal(byId(await billing.doctor()).webhook.status, "missing");
+  await fake.stripe.v1.webhookEndpoints.create({ ...endpoint, url: "https://by-hand.test/hook" });
+  assert.equal(byId(await billing.doctor()).webhook.status, "missing");
+  await fake.stripe.v1.webhookEndpoints.create({
+    ...endpoint,
+    url: "https://demo-app.test/hook",
+    metadata: { billing_app: "demo-app" },
+  });
+  const { webhook } = byId(await billing.doctor());
+  assert.deepEqual([webhook.status, webhook.text], ["ok", "https://demo-app.test/hook"]);
+});
+
+test("the webhook secret is only confirmed by an event that was accepted", async (t) => {
+  const { billing, checkout, deliver, fake } = await startApp(t);
+  assert.equal(byId(await billing.doctor())["webhook-secret"].status, "unknown");
+  const { session } = fake.pay((await checkout()).sessionId);
+  await deliver(await fake.delivery("checkout.session.completed", session, { secret: "whsec_old" }));
+  assert.equal(byId(await billing.doctor())["webhook-secret"].status, "unknown");
+  await deliver(await fake.delivery("checkout.session.completed", session));
+  assert.equal(byId(await billing.doctor())["webhook-secret"].status, "ok");
+});

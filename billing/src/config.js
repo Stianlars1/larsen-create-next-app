@@ -20,6 +20,8 @@ import { BillingError } from "./errors.js";
  * @property {string} [description]
  * @property {string} taxCode
  * @property {boolean} managed Sold through Stripe Managed Payments.
+ * @property {boolean} [perItem] Bought again for each thing it unlocks. The app
+ *   names the thing with `item`. Left out, one purchase covers the product.
  * @property {readonly PriceDefinition[]} prices
  *
  * @typedef {object} AppConfig
@@ -52,7 +54,7 @@ const APP_FIELDS = [
   "landing",
   "products",
 ];
-const PRODUCT_FIELDS = ["key", "name", "description", "taxCode", "managed", "prices"];
+const PRODUCT_FIELDS = ["key", "name", "description", "taxCode", "managed", "perItem", "prices"];
 const PRICE_FIELDS = ["key", "amount", "currency", "taxBehavior", "interval"];
 
 /** @param {unknown} value */
@@ -148,6 +150,11 @@ export function parseConfig(input) {
       typeof product.managed === "boolean",
       `${place}.managed`,
       "true for Managed Payments, false for ordinary Stripe",
+    );
+    expect(
+      product.perItem === undefined || typeof product.perItem === "boolean",
+      `${place}.perItem`,
+      "true when each purchase unlocks one item, or left out",
     );
     expectList(product.prices, `${place}.prices`, (price, pricePlace) => {
       expectKnownFields(price, PRICE_FIELDS, `${pricePlace}.`);

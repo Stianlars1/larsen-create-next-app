@@ -21,7 +21,7 @@ import { MARK, idOf, isStripeError } from "./stripe.js";
  * @property {string} detail
  * @property {() => Promise<unknown>} run
  *
- * @typedef {{ changes: Change[], otherApps: string[] }} Plan
+ * @typedef {{ changes: Change[], extras: string[], otherApps: string[] }} Plan
  */
 
 /** Stripe's limit for one lookup. */
@@ -44,7 +44,7 @@ export async function planCatalog({ stripe, config }) {
       changes.push(...planPrice(stripe, config, product, price, prices.get(key)));
     }
   }
-  return { changes, otherApps: await findOtherApps(stripe, config) };
+  return { changes, ...(await findUnlisted(stripe, config)) };
 }
 
 /**
@@ -140,14 +140,38 @@ async function findPrices(stripe, config) {
   return found;
 }
 
-/** @param {StripeClient} stripe @param {AppConfig} config */
-async function findOtherApps(stripe, config) {
+/**
+ * What the account has and the file does not: other apps, and this app's own
+ * products and prices that were taken out of the file. A price that was
+ * replaced has no lookup key any more, and is meant to stay.
+ *
+ * @param {StripeClient} stripe
+ * @param {AppConfig} config
+ * @returns {Promise<{ extras: string[], otherApps: string[] }>}
+ */
+async function findUnlisted(stripe, config) {
+  const listed = new Set(
+    config.products.flatMap((product) => [
+      productId(config, product),
+      ...product.prices.map((price) => lookupKey(config, product, price)),
+    ]),
+  );
+  /** @type {Set<string>} */
   const apps = new Set();
-  for await (const { metadata } of stripe.v1.products.list({ active: true, limit: 100 })) {
+  /** @type {string[]} */
+  const extras = [];
+  for await (const { id, metadata } of stripe.v1.products.list({ active: true, limit: 100 })) {
     const app = metadata[MARK.app];
     if (app && app !== config.app) apps.add(app);
+    if (app === config.app && !listed.has(id)) extras.push(id);
   }
-  return [...apps].sort();
+  for await (const { lookup_key: key, metadata } of stripe.v1.prices.list({
+    active: true,
+    limit: 100,
+  })) {
+    if (metadata[MARK.app] === config.app && key && !listed.has(key)) extras.push(key);
+  }
+  return { extras, otherApps: [...apps].sort() };
 }
 
 /** @param {StripeClient} stripe @param {string} id @returns {Promise<Product | null>} */

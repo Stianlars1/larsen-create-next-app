@@ -193,3 +193,60 @@ test("the installed command prints help and the database schema, and rejects typ
     assert.equal(cli(...argv).status, 1, argv.join(" "));
   }
 });
+
+test("a second address says that the first one loses its secret", async (t) => {
+  const { fake, run } = await appFolder(t);
+  assert.doesNotMatch((await run("webhook", "apply", ...URL_FLAG)).output, /also/);
+  const moved = ["--url", "https://www.demo-app.test/api/webhooks/stripe"];
+  for (const argv of [["webhook"], ["webhook", "apply"]]) {
+    const { code, output } = await run(...argv, ...moved);
+    assert.equal(code, 0);
+    assert.match(output, /https:\/\/demo-app\.test\/api\/webhooks\/stripe also belongs to demo-app/);
+  }
+  assert.equal(fake.tables.endpoints.size, 2, "the first one may serve another environment");
+});
+
+test("an endpoint made by hand is marked, and another app's is not taken over", async (t) => {
+  const { fake, run } = await appFolder(t);
+  const [, url] = URL_FLAG;
+  const { id } = await fake.stripe.v1.webhookEndpoints.create({ url, enabled_events: ["*"] });
+  const endpoint = fake.tables.endpoints.get(id);
+  assert.equal((await run("webhook", "apply", ...URL_FLAG)).code, 0);
+  assert.equal(endpoint.metadata.billing_app, "demo-app");
+
+  endpoint.metadata.billing_app = "second-app";
+  const { code, output } = await run("webhook", "apply", ...URL_FLAG);
+  assert.equal(code, 1);
+  assert.match(output, /second-app/);
+  assert.equal(endpoint.metadata.billing_app, "second-app");
+});
+
+test("live secrets never go to the preview environment", async (t) => {
+  const { fake, read, run } = await appFolder(t, { mode: "live" });
+  const { code, output } = await run(
+    ...["webhook", "apply", "--live", "--confirm", "demo-app", "--vercel-env", "preview"],
+    ...URL_FLAG,
+  );
+  assert.equal(code, 1);
+  assert.match(output, /production/);
+  assert.deepEqual([fake.writes(), read("vercel-args")], [[], null]);
+});
+
+test("the catalog names what Stripe has and the file does not", async (t) => {
+  const { cwd, fake, run } = await appFolder(t);
+  await run("catalog", "apply");
+  const smaller = exampleConfig();
+  smaller.products.pop();
+  smaller.products[1].prices.pop();
+  writeFileSync(join(cwd, "app.config.json"), JSON.stringify(smaller));
+  fake.requests.length = 0;
+  for (const argv of [["catalog"], ["catalog", "apply"]]) {
+    const { code, output } = await run(...argv);
+    assert.equal(code, 0);
+    assert.doesNotMatch(output, /already matches/);
+    for (const key of ["demo-app_worldwide", "demo-app.worldwide.once", "demo-app.membership.yearly"]) {
+      assert.ok(output.includes(key), output);
+    }
+  }
+  assert.deepEqual(fake.writes(), [], "nothing is archived");
+});
