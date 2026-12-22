@@ -99,3 +99,23 @@ test("what happens after the last failed charge is only asked about for membersh
   const { billing: oneTime } = await startApp(t, { config });
   assert.equal(byId(await oneTime.doctor())["late-payments"], undefined);
 });
+
+for (const [whose, app, livemode] of [["live", "demo-app", true], ["another app's", "second-app", false]]) {
+  test(`${whose} purchases in a shared database are not this app's problem in test`, async (t) => {
+    const { billing, db } = await startApp(t);
+    for (const [id, kind, status, owed] of [
+      ["pi_owed", "payment", "rejected", "{pi_owed}"],
+      ["sub_running", "subscription", "rejected", "{sub_running}"],
+      ["sub_refunded", "subscription", "refunded", "{}"],
+    ]) {
+      await db.query(
+        `INSERT INTO billing_purchases
+           (id, app, product, price, customer_ref, kind, livemode, status, refund_owed)
+         VALUES ($1, $2, 'membership', 'monthly', 'buyer-1', $3, $4, $5, $6::text::text[])`,
+        [id, app, kind, livemode, status, owed],
+      );
+    }
+    const { purchases } = byId(await billing.doctor());
+    assert.deepEqual([purchases.status, purchases.text], ["ok", "No purchase needs attention."]);
+  });
+}

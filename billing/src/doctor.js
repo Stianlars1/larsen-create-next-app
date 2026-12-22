@@ -209,11 +209,11 @@ async function findPurchaseProblems(db, app, live) {
        WHERE app = $1 AND livemode = $2 AND payment <> ALL (refund_settled)
          AND NOT (kind = 'subscription' AND payment = id)
        ORDER BY created_at, payment`,
-      "Turned away, but not refunded. Give the money back",
+      'Turned away, and the refund has not gone through. It may still do so. Do not pay before you have read "Paying a buyer another way" in the README',
     )),
     ...(await find(
       `SELECT id AS ids FROM billing_purchases
-       WHERE app = $1 AND livemode = $2 AND refund_due
+       WHERE app = $1 AND livemode = $2
          AND kind = 'subscription' AND id = ANY (refund_owed)
        ORDER BY created_at`,
       "Turned away, but the membership may still be charged. Cancel it at Stripe and refund every payment",

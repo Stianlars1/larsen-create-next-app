@@ -257,3 +257,54 @@ test("a rejected membership that could not be canceled is said to be running", a
   const { text } = await purchaseCheck(billing);
   assert.match(text, new RegExp(`may still be charged.*${subscription.id}`));
 });
+
+test("the owner is told not to pay while a refund may still go through", async (t) => {
+  watchErrors(t);
+  const { billing, checkout, deliver, fake } = await startApp(t);
+  const { session, intent } = fake.pay((await checkout()).sessionId, { country: "SE" });
+  fake.failNext("POST /v1/refunds", "Stripe is down", { status: 500 });
+  await deliver(await fake.delivery(COMPLETED, session));
+  assert.match((await purchaseCheck(billing)).text, new RegExp(`Do not pay before.*${intent.id}`));
+});
+
+test("a rejected membership that still runs can not be settled away", async (t) => {
+  watchErrors(t);
+  const { billing, checkout, db, deliver, fake } = await startApp(t);
+  const { session, subscription } = fake.pay((await checkout(MONTHLY)).sessionId, {
+    country: "DE",
+  });
+  fake.failNext("DELETE /v1/subscriptions", "The key may not do this", { status: 403 });
+  await deliver(await fake.delivery(COMPLETED, session));
+  await settle(db, subscription.id);
+  const { status, text } = await purchaseCheck(billing);
+  assert.equal(status, "missing");
+  assert.match(text, new RegExp(`may still be charged.*${subscription.id}`));
+});
+
+test("a membership that is not undone yet is not named as a payment", async (t) => {
+  watchErrors(t);
+  const { billing, checkout, deliver, fake } = await startApp(t);
+  const { session, subscription } = fake.pay((await checkout(MONTHLY)).sessionId, {
+    country: "DE",
+  });
+  fake.failNext("DELETE /v1/subscriptions", "The key may not do this", { status: 403 });
+  await deliver(await fake.delivery(COMPLETED, session));
+  assert.equal((await purchaseCheck(billing)).text.split(subscription.id).length, 2);
+});
+
+test("refund_due is true until every payment owed is settled", async (t) => {
+  const { db } = await startApp(t);
+  await db.query(
+    `INSERT INTO billing_purchases
+       (id, app, product, price, customer_ref, kind, livemode, status, refund_owed)
+     VALUES ('sub_1', 'demo-app', 'membership', 'monthly', 'buyer-1', 'subscription', false,
+       'rejected', '{pi_1,pi_2}')`,
+  );
+  const due = async () => (await db.query("SELECT refund_due FROM billing_purchases")).rows[0].refund_due;
+  const seen = [await due()];
+  for (const payment of ["pi_1", "pi_2"]) {
+    await settle(db, payment);
+    seen.push(await due());
+  }
+  assert.deepEqual(seen, [true, true, false]);
+});

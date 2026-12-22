@@ -405,3 +405,12 @@ test("a lost dispute that is won late gives the access back", async (t) => {
   await deliver(await fake.delivery("charge.dispute.funds_reinstated", dispute));
   assert.equal(await billing.hasAccess(FULL_ACCESS), true);
 });
+
+test("a dispute under review keeps the access away", async (t) => {
+  const { billing, checkout, deliver, fake } = await startApp(t);
+  const { session, intent } = fake.pay((await checkout()).sessionId);
+  await deliver(await fake.delivery(COMPLETED, session));
+  const dispute = fake.dispute(intent.id, "under_review");
+  await deliver(await fake.delivery("charge.dispute.updated", dispute));
+  assert.equal(await billing.hasAccess(FULL_ACCESS), false);
+});

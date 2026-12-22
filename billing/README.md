@@ -169,16 +169,41 @@ Keep `--no`. The name `billing` on npm belongs to somebody else, and without it
 Call `billing.doctor()` inside the app too. Only the app can see its database,
 and the check named `purchases` lists what a person must put right:
 
-- a buyer abroad who was turned away, but whose refund failed. Stripe asks the
-  seller to pay such a buyer another way. When that is done, run this with the
-  payment that `doctor` names, and it is neither asked for nor refunded again:
-  `UPDATE billing_purchases SET refund_settled = array_append(refund_settled, 'pi_...') WHERE 'pi_...' = ANY (refund_owed)`
+- a buyer abroad who was turned away, and whose refund has not gone through. Do
+  not pay yet, see [Paying a buyer another way](#paying-a-buyer-another-way)
 - a membership abroad that was turned away, but could not be canceled. It may
   still be charged. Cancel it at Stripe and refund every payment
 - two purchases of the same thing by the same buyer, for example from two open
   tabs. Cancel and refund one of them
 - a membership that was refunded or disputed and is still charged. Refunding a
   period does not end a membership at Stripe
+
+### Paying a buyer another way
+
+When a refund has failed for good, Stripe asks the seller to pay the buyer
+another way. A refund that only met an error is tried again when Stripe delivers
+the event again. So run the command first, and pay last. Otherwise the buyer can
+get the money twice.
+
+1. Run this with the payment (`pi_...`) that `doctor` names:
+
+   ```sql
+   UPDATE billing_purchases SET refund_settled = array_append(refund_settled, 'pi_...')
+   WHERE 'pi_...' = ANY (refund_owed);
+   ```
+
+2. `UPDATE 0`: do not pay. The money has gone back in the meantime, or the id is
+   wrong. Run `doctor` again.
+3. `UPDATE 1`: the package starts no new refund of that payment. One may have
+   started just before, so wait a few minutes and look at the payment at Stripe.
+   - No refund has succeeded or is pending: pay the buyer.
+   - One has: do not pay. Take the command back, so that `doctor` tells you if
+     that refund fails:
+
+     ```sql
+     UPDATE billing_purchases SET refund_settled = array_remove(refund_settled, 'pi_...')
+     WHERE 'pi_...' = ANY (refund_settled);
+     ```
 
 ## When access ends
 
@@ -207,6 +232,17 @@ and the check named `purchases` lists what a person must put right:
   nothing is stored until the money arrives. The checkout opens again in the
   meantime, and both can be paid. `doctor` reports it afterwards. Tell the buyer
   that the payment is on its way when `confirmCheckout` answers `not-paid`.
+- **A buyer with access who is paid another way.** When an ordinary refund fails,
+  the access comes back. If the seller then pays the buyer another way, the buyer
+  has both the money and the access. `doctor` does not report it, and there is no
+  lasting way to take the access away. This must be solved before an app takes
+  real money.
+- **Several partial refunds to a buyer who was turned away.** If one is settled by
+  hand and another fails later, the second failure is not reported.
+- **Dispute prevention.** Do not enroll in
+  [dispute prevention](https://docs.stripe.com/disputes/prevention.md) at Stripe
+  before it has been tried with this package. A dispute with the status
+  `prevented` removes the access, even when the seller may have kept the money.
 - Sign-in, receipts by e-mail, a page where members manage their membership, and
   other providers than Stripe.
 
