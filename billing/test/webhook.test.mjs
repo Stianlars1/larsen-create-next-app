@@ -361,3 +361,47 @@ test("a missing webhook secret is a server error, not an open door", async (t) =
   assert.equal(response.status, 500);
   assert.doesNotMatch(await response.text(), /SECRET/);
 });
+
+for (const type of ["charge.dispute.updated", "charge.dispute.funds_withdrawn"]) {
+  test(`an inquiry that becomes a dispute removes access (${type})`, async (t) => {
+    const { billing, checkout, deliver, fake } = await startApp(t);
+    const { session, intent } = fake.pay((await checkout()).sessionId);
+    await deliver(await fake.delivery(COMPLETED, session));
+    const dispute = fake.dispute(intent.id, "warning_needs_response");
+    await deliver(await fake.delivery("charge.dispute.created", dispute));
+    assert.equal(await billing.hasAccess(FULL_ACCESS), true);
+
+    dispute.status = "needs_response";
+    assert.equal((await deliver(await fake.delivery(type, dispute))).body.outcome, "disputed");
+    assert.equal(await billing.hasAccess(FULL_ACCESS), false);
+  });
+}
+
+for (const chargeStaysRefunded of [false, true]) {
+  test(`a refund that is canceled gives the access back (charge.refunded stays ${chargeStaysRefunded})`, async (t) => {
+    const { billing, checkout, deliver, fake } = await startApp(t);
+    const { session, intent } = fake.pay((await checkout()).sessionId);
+    await deliver(await fake.delivery(COMPLETED, session));
+    await deliver(await fake.delivery("charge.refunded", fake.refund(intent.id)));
+    assert.equal(await billing.hasAccess(FULL_ACCESS), false);
+
+    const refund = fake.failRefund(intent.id, { chargeStaysRefunded });
+    refund.status = "canceled";
+    const { body } = await deliver(await fake.delivery("refund.updated", refund));
+    assert.equal(body.outcome, "active");
+    assert.equal(await billing.hasAccess(FULL_ACCESS), true);
+  });
+}
+
+test("a lost dispute that is won late gives the access back", async (t) => {
+  const { billing, checkout, deliver, fake } = await startApp(t);
+  const { session, intent } = fake.pay((await checkout()).sessionId);
+  await deliver(await fake.delivery(COMPLETED, session));
+  const dispute = fake.dispute(intent.id, "lost");
+  await deliver(await fake.delivery("charge.dispute.closed", dispute));
+  assert.equal(await billing.hasAccess(FULL_ACCESS), false);
+
+  dispute.status = "won";
+  await deliver(await fake.delivery("charge.dispute.funds_reinstated", dispute));
+  assert.equal(await billing.hasAccess(FULL_ACCESS), true);
+});

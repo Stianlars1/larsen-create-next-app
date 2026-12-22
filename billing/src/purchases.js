@@ -77,13 +77,15 @@ export async function recordCheckout(context, session) {
   const status = !managed && country !== HOME_COUNTRY ? "rejected" : "pending";
   const { rows } = await context.db.query(
     `INSERT INTO billing_purchases AS p
-       (id, app, product, price, item, customer_ref, kind, livemode, status, refund_due)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text, $9::text = 'rejected')
+       (id, app, product, price, item, customer_ref, kind, livemode, status, refund_owed)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text,
+       CASE WHEN $9::text = 'rejected' THEN ARRAY[$1::text] ELSE '{}' END)
      ON CONFLICT (id) DO UPDATE SET
        ticket = p.ticket + 1,
        status = CASE WHEN $9::text = 'rejected' THEN 'rejected' ELSE p.status END,
-       refund_due = p.refund_due OR ($9::text = 'rejected' AND p.status <> 'rejected')
-     RETURNING id, kind, status, ticket`,
+       refund_owed = CASE WHEN $9::text = 'rejected' AND p.status <> 'rejected'
+         THEN ARRAY[p.id] ELSE p.refund_owed END
+     RETURNING id, kind, status, ticket, refund_settled`,
     [
       id,
       context.config.app,
@@ -111,7 +113,7 @@ export async function refreshPurchase(context, id) {
   const { rows } = await context.db.query(
     `UPDATE billing_purchases SET ticket = ticket + 1
      WHERE id = $1 AND app = $2
-     RETURNING id, kind, status, ticket`,
+     RETURNING id, kind, status, ticket, refund_settled`,
     [id, context.config.app],
   );
   return rows.length === 0 ? "unknown-purchase" : readAndStore(context, rows[0]);
@@ -176,18 +178,21 @@ export const hasActivePurchase = async (...question) =>
 
 /**
  * @param {Context} context
- * @param {{ id: string, kind: Kind, status: Status, ticket: number }} purchase as it is stored
+ * @param {{ id: string, kind: Kind, status: Status, ticket: number, refund_settled: string[] }} purchase
+ *   as it is stored
  * @returns {Promise<Status | "superseded">}
  */
-async function readAndStore(context, { id, kind, status, ticket }) {
+async function readAndStore(context, { id, kind, status, ticket, refund_settled: settled }) {
   if (status !== "rejected") {
-    return store(context, id, ticket, await readStatus(context, kind, id), false);
+    return store(context, id, ticket, await readStatus(context, kind, id), []);
   }
-  const refundDue = await undoSale(context, kind, id);
-  if (refundDue) {
-    console.error(`[billing] the refund of ${id} failed. The buyer must get the money another way.`);
+  const owed = await undoSale(context, kind, id, settled);
+  for (const payment of owed) {
+    console.error(
+      `[billing] the refund of ${payment} failed. The buyer must get the money another way.`,
+    );
   }
-  return store(context, id, ticket, "rejected", refundDue);
+  return store(context, id, ticket, "rejected", owed);
 }
 
 /**
@@ -198,16 +203,16 @@ async function readAndStore(context, { id, kind, status, ticket }) {
  * @param {string} id
  * @param {number} ticket
  * @param {Status} status
- * @param {boolean} refundDue
+ * @param {string[]} owed payments the seller still has to give back
  * @returns {Promise<Status | "superseded">}
  */
-async function store({ db }, id, ticket, status, refundDue) {
+async function store({ db }, id, ticket, status, owed) {
   const { rows } = await db.query(
     `UPDATE billing_purchases
-     SET status = $3, refund_due = $4, applied_ticket = $2, updated_at = now()
+     SET status = $3, refund_owed = $4::text[], applied_ticket = $2, updated_at = now()
      WHERE id = $1 AND applied_ticket < $2 AND (status <> 'rejected' OR $3 = 'rejected')
      RETURNING status`,
-    [id, ticket, status, refundDue],
+    [id, ticket, status, owed],
   );
   return rows[0]?.status ?? "superseded";
 }
@@ -293,24 +298,27 @@ async function paidPeriods({ stripe }, subscription) {
  * Undoes a sale that should not have happened. Every step can be repeated, and
  * every later event about the purchase does repeat it. Only a refund that has
  * failed is left to a person: Stripe then asks the seller to pay another way,
- * and a new attempt could pay the buyer twice.
+ * and a new attempt could pay the buyer twice. For the same reason a payment
+ * the seller has settled another way is never touched again.
  *
  * @param {Context} context
  * @param {Kind} kind
  * @param {string} id
- * @returns {Promise<boolean>} true when the seller still has money to give back
+ * @param {string[]} settled
+ * @returns {Promise<string[]>} the payments the seller still has to give back
  */
-async function undoSale(context, kind, id) {
+async function undoSale(context, kind, id, settled) {
   const { stripe } = context;
   if (kind === "subscription") await cancelSubscription(stripe, id);
   const payments = kind === "subscription" ? (await paidPeriods(context, id)).flat() : [id];
-  let refundDue = false;
+  const owed = [];
   for (const payment of payments) {
+    if (settled.includes(payment)) continue;
     // Refunded already, or taken back by the bank in a dispute.
     if ((await readPayment(context, payment)) !== "active") continue;
     const { data } = await stripe.v1.refunds.list({ payment_intent: payment, limit: 100 });
     if (data.some(({ status }) => FAILED_REFUND.includes(status ?? ""))) {
-      refundDue = true;
+      owed.push(payment);
       continue;
     }
     try {
@@ -318,12 +326,12 @@ async function undoSale(context, kind, id) {
         payment_intent: payment,
         metadata: { [MARK.app]: context.config.app, billing_reason: "country-not-supported" },
       });
-      if (FAILED_REFUND.includes(status ?? "")) refundDue = true;
+      if (FAILED_REFUND.includes(status ?? "")) owed.push(payment);
     } catch (error) {
       if (!isStripeError(error, "charge_already_refunded")) throw error;
     }
   }
-  return refundDue;
+  return owed;
 }
 
 /**

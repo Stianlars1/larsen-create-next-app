@@ -108,6 +108,12 @@ export async function runDoctor({ config, mode, stripe, db }) {
     "business-details",
     "Support e-mail, terms, and privacy addresses: https://dashboard.stripe.com/settings/public",
   );
+  if (config.products.some(({ prices }) => prices.some(({ interval }) => interval))) {
+    byHand(
+      "late-payments",
+      "Let Stripe cancel a membership, or mark it unpaid, when the last retry has failed. One that stays past due keeps its access: https://dashboard.stripe.com/settings/billing/subscriptions",
+    );
+  }
   if (live) byHand("first-purchase", "Make one real purchase, see the access, and refund it.");
 
   checks.push(
@@ -145,8 +151,8 @@ async function inspectDatabase(db, app, live) {
     ];
   }
   const { rows: failed } = await db.query(
-    "SELECT event_id, last_error FROM billing_events WHERE app = $1 AND status = 'failed' ORDER BY received_at LIMIT 5",
-    [app],
+    "SELECT event_id, last_error FROM billing_events WHERE app = $1 AND livemode = $2 AND status = 'failed' ORDER BY received_at LIMIT 5",
+    [app, live],
   );
   // An event is only stored after its signature has been checked.
   const { rows: accepted } = await db.query(
@@ -199,9 +205,18 @@ async function findPurchaseProblems(db, app, live) {
   };
   return [
     ...(await find(
-      `SELECT id AS ids FROM billing_purchases
-       WHERE app = $1 AND livemode = $2 AND refund_due ORDER BY created_at`,
+      `SELECT payment AS ids FROM billing_purchases, unnest(refund_owed) AS payment
+       WHERE app = $1 AND livemode = $2 AND payment <> ALL (refund_settled)
+         AND NOT (kind = 'subscription' AND payment = id)
+       ORDER BY created_at, payment`,
       "Turned away, but not refunded. Give the money back",
+    )),
+    ...(await find(
+      `SELECT id AS ids FROM billing_purchases
+       WHERE app = $1 AND livemode = $2 AND refund_due
+         AND kind = 'subscription' AND id = ANY (refund_owed)
+       ORDER BY created_at`,
+      "Turned away, but the membership may still be charged. Cancel it at Stripe and refund every payment",
     )),
     ...(await find(
       `SELECT string_agg(id, ' and ' ORDER BY created_at, id) AS ids FROM billing_purchases

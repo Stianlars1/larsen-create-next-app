@@ -37,7 +37,11 @@ const HANDLERS = Object.freeze({
   "checkout.session.async_payment_succeeded": checkout,
   "charge.refunded": payment,
   "refund.failed": payment,
+  "refund.updated": payment, // canceled, for one
   "charge.dispute.created": payment,
+  "charge.dispute.updated": payment, // an inquiry became a dispute, for one
+  "charge.dispute.funds_withdrawn": payment,
+  "charge.dispute.funds_reinstated": payment,
   "charge.dispute.closed": payment,
   "invoice.paid": invoice,
   "customer.subscription.updated": subscription,

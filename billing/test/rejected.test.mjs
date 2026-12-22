@@ -158,3 +158,102 @@ test("the thank-you page and the webhook may reject the same membership at once"
   assert.equal(errors.mock.callCount(), 0);
   assert.equal(fake.tables.charges.get(intent.latest_charge).refunded, true);
 });
+
+/** What the README tells the owner to run after paying a buyer another way. */
+const settle = (db, payment) =>
+  db.query(
+    `UPDATE billing_purchases SET refund_settled = array_append(refund_settled, $1)
+     WHERE $1 = ANY (refund_owed)`,
+    [payment],
+  );
+
+test("a failed refund that was paid another way is not asked for again", async (t) => {
+  const errors = watchErrors(t);
+  const { billing, checkout, db, deliver, fake } = await startApp(t);
+  const { sessionId } = await checkout();
+  const { session, intent } = fake.pay(sessionId, { country: "SE" });
+  await deliver(await fake.delivery(COMPLETED, session));
+  const failed = fake.failRefund(intent.id);
+  await deliver(await fake.delivery("refund.failed", failed));
+  assert.match((await purchaseCheck(billing)).text, new RegExp(intent.id));
+
+  await settle(db, intent.id);
+  assert.equal((await purchaseCheck(billing)).status, "ok");
+  errors.mock.resetCalls();
+  await billing.confirmCheckout({ sessionId, customerRef: "buyer-1" });
+  await deliver(await fake.delivery("refund.failed", failed));
+  assert.equal((await purchaseCheck(billing)).status, "ok");
+  assert.equal(errors.mock.callCount(), 0);
+  assert.equal(await billing.hasAccess(FULL_ACCESS), false);
+});
+
+test("a buyer who was paid another way is not refunded on top of it", async (t) => {
+  watchErrors(t);
+  const { billing, checkout, db, deliver, fake } = await startApp(t);
+  const { session, intent } = fake.pay((await checkout()).sessionId, { country: "SE" });
+  const delivery = await fake.delivery(COMPLETED, session);
+  fake.failNext("POST /v1/refunds", "Insufficient funds", { code: "balance_insufficient" });
+  assert.equal((await deliver(delivery)).status, 500);
+
+  await settle(db, intent.id);
+  assert.equal((await purchaseCheck(billing)).status, "ok");
+  assert.equal((await deliver(delivery)).body.outcome, "rejected");
+  assert.equal(fake.tables.charges.get(intent.latest_charge).refunded, false);
+});
+
+test("settling one period of a rejected membership does not hide another", async (t) => {
+  const errors = watchErrors(t);
+  const { billing, checkout, db, deliver, fake } = await startApp(t);
+  const { session, intent, subscription } = fake.pay((await checkout(MONTHLY)).sessionId, {
+    country: "DE",
+  });
+  const second = fake.renew(subscription);
+  await deliver(await fake.delivery(COMPLETED, session));
+  for (const { id } of [intent, second]) {
+    await deliver(await fake.delivery("refund.failed", fake.failRefund(id)));
+  }
+  const { text } = await purchaseCheck(billing);
+  assert.ok(text.includes(intent.id) && text.includes(second.id), text);
+  const logged = errors.mock.calls.map((call) => call.arguments[0]).join("\n");
+  assert.ok(logged.includes(second.id), logged);
+
+  await settle(db, intent.id);
+  const seen = async () => {
+    const check = await purchaseCheck(billing);
+    return [check.status, check.text.includes(intent.id), check.text.includes(second.id)];
+  };
+  assert.deepEqual(await seen(), ["missing", false, true]);
+  await deliver(await fake.delivery("customer.subscription.deleted", subscription));
+  assert.deepEqual(await seen(), ["missing", false, true]);
+  await settle(db, second.id);
+  assert.equal((await purchaseCheck(billing)).status, "ok");
+});
+
+test("a refund settled while Stripe is being read stays settled", async (t) => {
+  watchErrors(t);
+  const { billing, checkout, db, deliver, fake } = await startApp(t);
+  const { session, intent } = fake.pay((await checkout()).sessionId, { country: "SE" });
+  await deliver(await fake.delivery(COMPLETED, session));
+  const failed = fake.failRefund(intent.id);
+  await deliver(await fake.delivery("refund.failed", failed));
+
+  const slow = fake.holdNext(`GET /v1/payment_intents/${intent.id}`);
+  const reading = deliver(await fake.delivery("refund.failed", failed));
+  await slow.reached;
+  await settle(db, intent.id);
+  slow.release();
+  await reading;
+  assert.equal((await purchaseCheck(billing)).status, "ok");
+});
+
+test("a rejected membership that could not be canceled is said to be running", async (t) => {
+  watchErrors(t);
+  const { billing, checkout, deliver, fake } = await startApp(t);
+  const { session, subscription } = fake.pay((await checkout(MONTHLY)).sessionId, {
+    country: "DE",
+  });
+  fake.failNext("DELETE /v1/subscriptions", "The key may not do this", { status: 403 });
+  await deliver(await fake.delivery(COMPLETED, session));
+  const { text } = await purchaseCheck(billing);
+  assert.match(text, new RegExp(`may still be charged.*${subscription.id}`));
+});

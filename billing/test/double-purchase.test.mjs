@@ -67,3 +67,15 @@ test("two buyers of the same product are not a double purchase", async (t) => {
   }
   assert.equal((await purchaseCheck(billing)).status, "ok");
 });
+
+test("a test purchase and a live one in a shared database are not a double purchase", async (t) => {
+  const { billing, checkout, db, deliver, fake } = await startApp(t);
+  const { session } = fake.pay((await checkout()).sessionId);
+  await deliver(await fake.delivery(COMPLETED, session));
+  await db.query(
+    `INSERT INTO billing_purchases
+       (id, app, product, price, customer_ref, kind, livemode, status)
+     VALUES ('pi_live', 'demo-app', 'full-access', 'once', 'buyer-1', 'payment', true, 'active')`,
+  );
+  assert.equal((await purchaseCheck(billing)).status, "ok");
+});

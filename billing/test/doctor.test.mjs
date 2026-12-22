@@ -78,3 +78,24 @@ test("the webhook secret is only confirmed by an event that was accepted", async
   await deliver(await fake.delivery("checkout.session.completed", session));
   assert.equal(byId(await billing.doctor())["webhook-secret"].status, "ok");
 });
+
+test("a failed live event is not counted in test, even in a shared database", async (t) => {
+  const { billing, db } = await startApp(t);
+  await db.query(
+    `INSERT INTO billing_events (app, event_id, event_type, livemode, status)
+     VALUES ('demo-app', 'evt_live', 'charge.refunded', true, 'failed')`,
+  );
+  assert.equal(byId(await billing.doctor()).database.status, "ok");
+});
+
+test("what happens after the last failed charge is only asked about for memberships", async (t) => {
+  const { exampleConfig } = await import("../test-support/setup.mjs");
+  const { billing } = await startApp(t);
+  const check = byId(await billing.doctor())["late-payments"];
+  assert.deepEqual([check.status, check.who], ["by-hand", "owner"]);
+
+  const config = exampleConfig();
+  config.products = config.products.filter(({ key }) => key === "full-access");
+  const { billing: oneTime } = await startApp(t, { config });
+  assert.equal(byId(await oneTime.doctor())["late-payments"], undefined);
+});

@@ -9,7 +9,13 @@
  * @property {(text: string, values?: any[]) => Promise<{ rows: any[] }>} query
  */
 
-/** Safe to run again. Copy it into a migration when the app has its own tool for that. */
+/**
+ * Safe to run again. Copy it into a migration when the app has its own tool for that.
+ *
+ * `refund_owed` holds what a buyer who was turned away has not got back: the
+ * payments, or the id of a membership that is not undone yet. The owner adds a
+ * payment to `refund_settled` after paying the buyer another way.
+ */
 export const SCHEMA_STATEMENTS = Object.freeze([
   `CREATE TABLE IF NOT EXISTS billing_events (
   app text NOT NULL,
@@ -35,7 +41,9 @@ export const SCHEMA_STATEMENTS = Object.freeze([
   livemode boolean NOT NULL,
   status text NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'active', 'refunded', 'disputed', 'ended', 'rejected')),
-  refund_due boolean NOT NULL DEFAULT false,
+  refund_owed text[] NOT NULL DEFAULT '{}',
+  refund_settled text[] NOT NULL DEFAULT '{}',
+  refund_due boolean NOT NULL GENERATED ALWAYS AS (NOT (refund_owed <@ refund_settled)) STORED,
   ticket integer NOT NULL DEFAULT 1,
   applied_ticket integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),

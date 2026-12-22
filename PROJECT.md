@@ -313,9 +313,10 @@ Stripe id belongs in it.
   running. A product with `perItem` is bought once for each item the app names,
   and the item is then part of every question about access.
 - `access` answers whether a buyer has paid. A full refund, an open or lost
-  dispute, or an ended membership removes access. A membership follows its last
-  paid period, so an unpaid renewal does not undo a refund. A dispute counts for
-  every period.
+  dispute, or an ended membership removes access. It comes back when the refund
+  fails or is canceled, or the dispute is won, even late. An inquiry removes it
+  only when it becomes a dispute. A membership follows its last paid period, so an
+  unpaid renewal does not undo a refund. A dispute counts for every period.
 - `doctor` lists what is missing and who can do it. It never counts what it can
   not check as done. Inside the app it also lists purchases a person must put
   right: a failed refund to a buyer who was turned away, the same thing bought
@@ -330,7 +331,9 @@ setting for this, so the app must state the buyer's country before checkout
 opens. A buyer who then enters an address abroad gets no access, the payment is
 refunded, and a subscription is canceled. The rejection is stored before any of
 that, and no later event can turn it into access. A refund that has failed is
-never tried again automatically.
+never tried again automatically. What the buyer has not got back is stored per
+payment, and so is what the owner has settled another way, so settling one
+payment never hides another.
 
 How an app uses the package is in [billing/README.md](billing/README.md).
 

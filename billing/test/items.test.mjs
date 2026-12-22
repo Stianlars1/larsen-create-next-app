@@ -94,3 +94,23 @@ test("perItem is true, false, or left out", () => {
   config.products.at(-1).perItem = "yes";
   assert.throws(() => parseConfig(config), { code: "invalid-config", message: /\.perItem: / });
 });
+
+const purchaseCheck = async (billing) =>
+  (await billing.doctor()).find(({ id }) => id === "purchases");
+
+test("two items are not a double purchase, the same item twice is", async (t) => {
+  const { billing, buy, checkout, deliver, fake } = await startShop(t);
+  await buy("report-1");
+  const tabs = [
+    await checkout({ ...LICENSE, item: "report-2" }),
+    await checkout({ ...LICENSE, item: "report-2" }),
+  ];
+  const [first, second] = tabs.map(({ sessionId }) => fake.pay(sessionId));
+  await deliver(await fake.delivery(COMPLETED, first.session));
+  assert.equal((await purchaseCheck(billing)).status, "ok");
+
+  await deliver(await fake.delivery(COMPLETED, second.session));
+  const { status, text } = await purchaseCheck(billing);
+  assert.equal(status, "missing");
+  assert.ok(text.includes(first.intent.id) && text.includes(second.intent.id), text);
+});
