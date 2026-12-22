@@ -1,0 +1,46 @@
+{
+  "name": "@larsen-utvikling/billing",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stripe payment for small apps: one catalog file for test and live, a webhook that gives access once per purchase, and a list of what is missing.",
+  "license": "MIT",
+  "author": "Stian Larsen <stian.larsen@mac.com> (https://www.larsenutvikling.no)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Stianlars1/larsen-create-next-app.git",
+    "directory": "billing"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "bin": {
+    "billing": "bin/cli.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "types"
+  ],
+  "engines": {
+    "node": ">=22.20.0"
+  },
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit",
+    "prepack": "tsc --project tsconfig.types.json"
+  },
+  "dependencies": {
+    "stripe": "^23.4.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
+    "typescript": "^7.1.2"
+  }
+}

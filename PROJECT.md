@@ -64,6 +64,7 @@ create-next-app/               publishable npm package
     src/lib/design-system/     synced package copy, never edit directly
   scripts/                     sync, docs, smoke, contrast, release packing
   test/                        focused behavior and artifact tests
+billing/                       Stripe payment package, separate from the CLI
 docs/reference/                maintained contracts
 docs/verification/             publication evidence and evidence boundaries
 docs/plans/                    historical and approved implementation plans
@@ -283,6 +284,55 @@ warning and the scaffold continues. Other requested sources still run, and
 the generated project never claims a missing skill exists. Its `AGENTS.md` and
 README share the same source-aware skills section, so no-skills and
 Larsen-only projects do not point to an unselected third-party source.
+
+## Billing package
+
+`billing/` is a separate package, `@larsen-utvikling/billing`. It is not
+published, and `private` in its manifest blocks publication until the owner
+removes it. The CLI does not use it and does not generate anything from it.
+It is a package and not template code because generated projects are copies
+that are never updated, and a fault in payment code must be fixable in one
+place.
+
+One JSON file describes an app: its key, name, color, products, prices, and
+whether a product is sold through Stripe Managed Payments. No key and no
+Stripe id belongs in it.
+
+- `catalog` makes the products and prices at Stripe match the file, the same
+  way in test and live. It only shows the plan unless `apply` is written out.
+  Live also needs `--live`, a live key, and `--confirm <app>`. Prices are found
+  by lookup key, `<app>.<product>.<price>`. New terms make a new price that
+  takes over the lookup key. The old price stays for those who bought it.
+- `webhook` checks the signature, the mode, and the app, and handles each event
+  once. Only the id is taken from an event. The state is read from Stripe, and
+  an older reading never overwrites a newer one.
+- `checkout` opens Stripe Checkout. The buyer is never charged another price
+  than the file says.
+- `access` answers whether a buyer has paid. A full refund, an open or lost
+  dispute, or an ended membership removes access.
+- `doctor` lists what is missing and who can do it. It never counts what it can
+  not check as done.
+
+`BILLING_MODE` is `test` or `live` and has no default. `NODE_ENV` is not used,
+because it is `production` in a Vercel preview too. The mode, the key, and each
+event must agree.
+
+Without Managed Payments a product is sold in Norway only. Checkout has no
+setting for this, so the app must state the buyer's country before checkout
+opens. A buyer who then enters an address abroad gets no access, the payment is
+refunded, and a subscription is canceled.
+
+```bash
+cd billing
+npm ci
+npm run typecheck
+npm test
+```
+
+The tests run the real Stripe SDK against an in-memory server, and the SQL
+against PGlite, which is Postgres in WebAssembly. Set
+`BILLING_TEST_DATABASE_URL` to use a Postgres server. They do not prove how
+Stripe behaves. Only a run against a sandbox does, and none has been made yet.
 
 ## Verification boundaries
 
