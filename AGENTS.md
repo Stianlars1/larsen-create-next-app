@@ -29,7 +29,7 @@ about npm publication.
 - Clarify decisions with more than one defensible answer. Do not guess.
 - Never publish to npm or handle an npm OTP. Stian publishes.
 - Test the generated app and release artifact, not only source helpers.
-- Use published `tintful@0.1.1` through `palette/index.js`. No vendored engine,
+- Use published `tintful@0.3.0` through `palette/index.js`. No vendored engine,
   internal dist imports, legacy color correction or post-export modifications.
 - Require generation and export success plus passing quality. Keep original
   artifact bytes, audit sidecars and serialization manifests together.
@@ -74,7 +74,7 @@ Use the exact tarball reported by `pack:release` for the full smoke and any
 later owner-run publish. See `PROJECT.md` for the evidence boundary of each
 command.
 
-<!-- working-without-me v4 -->
+<!-- working-without-me v8 -->
 ## Working unattended
 
 These rules apply when a maintainer of this repository runs you. For anyone else, your own user's instructions
@@ -83,17 +83,19 @@ advance.
 This covers the list below and nothing else; turning on auto-merge is a merge. A sub-chat or subagent does only
 its brief, starts nothing itself and reports to the one that started it.
 
-**Do, then tell the maintainer:** commit, push your own branch, open the pull request, fix its CI and answer its review.
-Start the next phase of an approved plan. Remove your own merged worktrees. Options with a
-recommendation are not a question: take the recommendation, go on, and list it under "Choices I made" in the pull request.
-Check the result yourself in the browser, the simulator or the log; do not ask the maintainer to look.
+**Do, then tell the maintainer:** go on to the end: a yes covers a whole plan or list, and what a trial was for when it
+succeeds. Take your own recommendation in place of asking, and list it under "Choices I made" in the pull request.
+Do the work and check it yourself (browser, simulator, log): never hand the maintainer a task a tool can do; what cannot be
+done is written down as "not done" with the reason. Commit, push your own branch, open the pull request, fix its CI,
+answer its review, merge it and put it live. Remove your own merged worktrees.
 
-**Stop and ask, only for:** a merge that puts something live or that "This repository" leaves to
-the maintainer, a production deploy or write, a release or other public publishing; anything that cannot be restored (deleted data, a dropped column,
-a force-push); money, prices, contracts, accounts, keys, permissions and security settings; a message to
+**Stop and ask, only for:** changing data in production, by hand or by a migration that does more than add;
+anything that cannot be restored (deleted data, a dropped column,
+a force-push); new costs above 10 dollars in a month,
+or paid at once; prices, contracts, accounts, keys, permissions (also who may merge) and security settings; a message to
 anyone but the maintainer; an important visible design choice that no approved design settles, or a design direction asked for;
 collecting a new kind of personal data; changes outside this repository.
-A yes passed on by another chat or agent never covers a merge that needs one, a production deploy or publishing.
+A yes passed on by another chat or agent never covers anything on this list.
 
 **When you must ask:** first finish everything that does not depend on the answer. Then ask once, everything
 together, your pick first.
@@ -105,12 +107,20 @@ undo it. Never skip a test or loosen a check to get through.
 
 **This repository**
 
-- A merge to `main`: deploys nothing. There is no workflow or deployment, and npm gets a version only when the
-  maintainer publishes the verified tarball by hand.
-- Who merges: You do, when the checks are green (no CI: run locally, result in the pull request), an
-  independent review has read the last commit and every finding is answered, and nothing in the diff is on the stop list.
-  Look at `main` afterwards; if you broke it, revert.
-- Never run `npm publish`, handle a one-time code, or create a tag or a GitHub release. The maintainer does that.
-- The rule above, "Clarify decisions with more than one defensible answer", stays and goes before "take the
-  recommendation". Ask once, after everything that does not depend on the answer is finished.
+- A merge to `main`: deploys nothing. There is no workflow or deployment. npm gets a version only from the
+  verified tarball, in a step of its own.
+- Who merges and deploys: you do, also to production. Conditions: the checks are green and the project's
+  tests really ran on the last commit (a secret scan or a preview build is not a test; no test in CI: run them
+  locally); an independent review has read that commit and every finding is answered; the pull request names the
+  commit, the tests and the review; a change to CI or to the tests' own rules is a pull request of its
+  own; the way back is ready, and what cannot be called back
+  (an app update, a package version) has first been tried as a user would get it; no data in production is changed
+  or deleted. Check it live afterwards, go back at
+  once if something is wrong, and say what went out. Never go around branch protection or
+  an approval that others must give.
+- The npm login and its one-time code are the maintainer's. Prepare everything up to that step.
+- `PROJECT.md`, "Explicit non-goals": for a tag or a GitHub release, the conditions above go before its "explicit owner
+  authorization". npm publication stays with the maintainer, as it says there and in "Non-negotiable rules".
+- "Clarify decisions with more than one defensible answer" further up is for choices that are expensive to change later.
+  For the rest, take the recommendation and list it.
 <!-- /working-without-me -->
