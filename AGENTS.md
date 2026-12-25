@@ -29,7 +29,7 @@ about npm publication.
 - Clarify decisions with more than one defensible answer. Do not guess.
 - Never publish to npm or handle an npm OTP. Stian publishes.
 - Test the generated app and release artifact, not only source helpers.
-- Use published `tintful@0.1.1` through `palette/index.js`. No vendored engine,
+- Use published `tintful@0.3.0` through `palette/index.js`. No vendored engine,
   internal dist imports, legacy color correction or post-export modifications.
 - Require generation and export success plus passing quality. Keep original
   artifact bytes, audit sidecars and serialization manifests together.
@@ -79,3 +79,13 @@ npm test
 Use the exact tarball reported by `pack:release` for the full smoke and any
 later owner-run publish. See `PROJECT.md` for the evidence boundary of each
 command.
+
+## This repository
+
+A session without the maintainer's own instructions stops at a reviewed pull request. Another AI tool asks the maintainer before a merge, a deploy or a release.
+
+- A merge to `main`: deploys nothing. There is no workflow and no deployment.
+- The checks that count before a merge: `npm run sync`, then in `create-next-app/` `node scripts/generate-cli-reference.mjs --check`, `npm test` and `npm run smoke`. No CI: they run only here.
+- Check it live, after a release: `npm view @larsen-utvikling/create-next-app version`. The way back: revert the merge. A published version is only followed by a new one.
+- Under "Stop and ask" here: npm publication, its login and one-time code, a tag, a GitHub release (`PROJECT.md`, "Explicit non-goals").
+- Never here: edit the synced copies of `CSS/` and `palette/`. `npm run sync` overwrites them.
