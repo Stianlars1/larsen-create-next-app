@@ -59,6 +59,7 @@ tree, choices, defaults, interactions, invalid pairs, and CI requirements.
 | --- | --- |
 | [PROJECT.md](PROJECT.md) | The current package contract and evidence boundaries |
 | [docs/reference/cli.md](docs/reference/cli.md) | Canonical CLI and prompt reference |
+| [billing/README.md](billing/README.md) | How an app takes payment with the billing package |
 | [docs/reference/palette.md](docs/reference/palette.md) | Current palette contracts and boundaries |
 | [docs/verification/releases.md](docs/verification/releases.md) | npm evidence for published versions |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
@@ -72,6 +73,7 @@ This repo holds the published package and the masters it is built from.
 | --- | --- |
 | [`create-next-app/`](create-next-app) | The published npm package |
 | [`CSS/`](CSS) | Master design system - edit tokens here |
+| [`billing/`](billing) | Stripe payment package for apps. Separate from the CLI, and not published |
 | [`palette/`](palette) | Master color generator (Tintful engine, vendored - see [NOTICE](palette/NOTICE.md)) |
 | [`docs/plans/`](docs/plans) | Design and implementation notes |
 
@@ -91,6 +93,8 @@ npm test
 npm run verify:palette-sweep
 npm run pack:release                         # reports one verified tarball
 npm run smoke:full -- /path/reported-by-pack-release.tgz
+cd ../billing                                # the payment package, on its own
+npm ci && npm run typecheck && npm test
 ```
 
 ## License
