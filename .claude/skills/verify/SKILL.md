@@ -30,6 +30,7 @@ Run from `create-next-app/`.
 | Any change | `npm test` | 74 of 74, 2 min on a busy machine |
 | `palette/`, `CSS/` or Tintful | `npm run verify:palette-sweep` | 762 seeds, 2286 exports, 0 failures, 9 min on a busy machine |
 | Template, overlay, CLI, dependencies | `npm run smoke` | all checks passed, 1 min |
+| `billing/` | `(cd ../billing && npm ci && npm run typecheck && npm test)` | not run here: the package came to `main` later |
 | Before a release | `npm run pack:release`, then `npm run smoke:full -- <the tarball it reports>` | both passed. The full smoke took 16 min on a busy machine: npm with `next build`, pnpm and yarn. bun was not installed, so only that warning |
 
 - Changed a flag, choice or default: edit `src/options.js`, run `node scripts/generate-cli-reference.mjs`, then the check.

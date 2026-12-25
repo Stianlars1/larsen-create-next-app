@@ -74,12 +74,13 @@ Use the exact tarball reported by `pack:release` for the full smoke and any
 later owner-run publish. See `PROJECT.md` for the evidence boundary of each
 command.
 
-<!-- working-without-me v8 -->
+<!-- working-without-me v9 -->
 ## Working unattended
 
 These rules apply when a maintainer of this repository runs you. For anyone else, your own user's instructions
 go first. Carry the task to its target, then report. For the maintainer's sessions this is the go-ahead, given in
 advance.
+It is given to Claude. Another AI tool asks the maintainer before a merge or a release.
 This covers the list below and nothing else; turning on auto-merge is a merge. A sub-chat or subagent does only
 its brief, starts nothing itself and reports to the one that started it.
 
@@ -119,8 +120,9 @@ undo it. Never skip a test or loosen a check to get through.
   once if something is wrong, and say what went out. Never go around branch protection or
   an approval that others must give.
 - The npm login and its one-time code are the maintainer's. Prepare everything up to that step.
-- `PROJECT.md`, "Explicit non-goals": for a tag or a GitHub release, the conditions above go before its "explicit owner
-  authorization". npm publication stays with the maintainer, as it says there and in "Non-negotiable rules".
+- `PROJECT.md`, "Explicit non-goals": for a tag or a GitHub release by Claude, the conditions above go before its "explicit
+  owner authorization". They come only after npm shows the version ("Release flow"). npm
+  publication stays with the maintainer, as it says there and in "Non-negotiable rules".
 - "Clarify decisions with more than one defensible answer" further up is for choices that are expensive to change later.
   For the rest, take the recommendation and list it.
 <!-- /working-without-me -->
