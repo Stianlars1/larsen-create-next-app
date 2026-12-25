@@ -49,6 +49,7 @@ about npm publication.
 | Wrapper flags, choices, defaults | `create-next-app/src/options.js` | Hand-maintained option lists |
 | Upstream create-next-app arguments | `create-next-app/src/scaffold.js` | Other CLI modules |
 | Generated-project contents | `create-next-app/template/` | Synced design-system copy |
+| Payment for apps | `billing/`, and "Billing package" in `PROJECT.md` | `create-next-app/`, which does not use it |
 | Current package contract | `PROJECT.md` | Historical plan files |
 | Published history | `CHANGELOG.md`, `docs/verification/releases.md` | `PROJECT.md` |
 
@@ -68,6 +69,11 @@ npm run verify:palette-sweep
 npm run smoke
 npm run pack:release              # reports one verified tarball
 npm run smoke:full -- /path/reported-by-pack-release.tgz
+
+cd ../billing                     # only when billing/ has changed
+npm ci
+npm run typecheck
+npm test
 ```
 
 Use the exact tarball reported by `pack:release` for the full smoke and any

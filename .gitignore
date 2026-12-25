@@ -9,3 +9,6 @@ node_modules/
 # Synced copies - masters live at repo root (CSS/ and palette/), never edit these
 create-next-app/palette/
 create-next-app/template/src/lib/design-system/
+
+# Type declarations for the billing package, generated when it is packed
+billing/types/
