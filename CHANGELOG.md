@@ -10,6 +10,11 @@ a generated project contains counts as user-facing.
 
 ## [Unreleased]
 
+### Added
+- Generated `AGENTS.md` has a "This repository" section for facts about merging
+  and releasing: what a merge sets off, the checks that count, how to check it
+  live and the way back. Unknown facts say `unknown` until someone checks them.
+
 ### Changed
 - Upgrade the exact Tintful engine dependency to 0.3.0 for stable semantic status
   hues, improved safe action states and repaired alpha serialization.

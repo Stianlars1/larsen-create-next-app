@@ -76,6 +76,21 @@ Motion tokens are in `motion.css` and encode rules worth keeping:
 - `{{PM_RUN}} build` - production build
 - `{{PM_RUN}} start` - serve the production build
 
+## This repository
+
+Facts for whoever merges and releases, person or agent. They give nobody
+permission: a session without the maintainer's own instructions stops at a
+reviewed pull request. A fact changes in the same commit as the code it
+describes. Replace each `unknown` when you have checked it. Never guess.
+
+- A merge to the default branch: unknown. The scaffolder set up no CI and no
+  deployment. Write what the host does.
+- The checks that count before a merge: `{{PM_RUN}} build`. No tests yet.
+- Check it live: not launched. The way back: unknown.
+- Under "ask the maintainer first" here: unknown. Name what changes production
+  data, costs money, holds a key or sends a message.
+- Never here: commit an `.env` file with real values.
+
 ## Next.js guidance
 
 If `NEXTJS.md` exists, it contains the upstream agent guide supplied by

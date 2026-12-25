@@ -158,6 +158,10 @@ The overlay preserves an upstream `AGENTS.md` as `NEXTJS.md` before writing
 the package's `AGENTS.md`. If upstream supplies no `AGENTS.md`, the overlay
 does not invent `NEXTJS.md`. `CLAUDE.md` contains only `@AGENTS.md`.
 
+The generated `AGENTS.md` has a section called "This repository", a
+short section of facts about merging and releasing. It states only what the
+scaffolder knows, writes `unknown` for the rest, and gives no permission.
+
 `src/app/globals.css` is exactly the design-system comment plus one import of
 `../lib/design-system/index.css`. The overlay removes the upstream
 `page.module.css`, replaces the starter page, and removes upstream branding
