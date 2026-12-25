@@ -80,7 +80,7 @@ Use the exact tarball reported by `pack:release` for the full smoke and any
 later owner-run publish. See `PROJECT.md` for the evidence boundary of each
 command.
 
-<!-- working-without-me v9 -->
+<!-- working-without-me v10 -->
 ## Working unattended
 
 These rules apply when a maintainer of this repository runs you. For anyone else, your own user's instructions
@@ -116,7 +116,7 @@ undo it. Never skip a test or loosen a check to get through.
 
 - A merge to `main`: deploys nothing. There is no workflow or deployment. npm gets a version only from the
   verified tarball, in a step of its own.
-- Who merges and deploys: you do, also to production. Conditions: the checks are green and the project's
+- Who merges and deploys: Claude does, also to production. Conditions: the checks are green and the project's
   tests really ran on the last commit (a secret scan or a preview build is not a test; no test in CI: run them
   locally); an independent review has read that commit and every finding is answered; the pull request names the
   commit, the tests and the review; a change to CI or to the tests' own rules is a pull request of its
@@ -127,7 +127,7 @@ undo it. Never skip a test or loosen a check to get through.
   an approval that others must give.
 - The npm login and its one-time code are the maintainer's. Prepare everything up to that step.
 - `PROJECT.md`, "Explicit non-goals": for a tag or a GitHub release by Claude, the conditions above go before its "explicit
-  owner authorization". They come only after npm shows the version ("Release flow"). npm
+  owner authorization". A tag or a release comes only after npm shows the version ("Release flow"). npm
   publication stays with the maintainer, as it says there and in "Non-negotiable rules".
 - "Clarify decisions with more than one defensible answer" further up is for choices that are expensive to change later.
   For the rest, take the recommendation and list it.
