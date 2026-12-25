@@ -373,7 +373,7 @@ test("--defaults remains shorthand and accepts valid explicit overrides", () => 
     assert.doesNotMatch(agents, /## Installed skills/);
     const facts = agents.split("\n## This repository\n")[1]?.split("\n## ")[0] ?? "";
     assert.match(facts, /They give nobody\npermission/);
-    assert.match(facts, /The checks that count before a merge: `npm run build`/);
+    assert.match(facts, /The checks that count before a merge: `npm run build`, and\n  `npm run lint` if/);
     assert.match(facts, /The way back: unknown/);
     assert.doesNotMatch(facts, /\{\{|Stian/);
   } finally {

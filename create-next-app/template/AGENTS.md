@@ -85,7 +85,8 @@ describes. Replace each `unknown` when you have checked it. Never guess.
 
 - A merge to the default branch: unknown. The scaffolder set up no CI and no
   deployment. Write what the host does.
-- The checks that count before a merge: `{{PM_RUN}} build`. No tests yet.
+- The checks that count before a merge: `{{PM_RUN}} build`, and
+  `{{PM_RUN}} lint` if `package.json` has that script. No tests yet.
 - Check it live: not launched. The way back: unknown.
 - Under "ask the maintainer first" here: unknown. Name what changes production
   data, costs money, holds a key or sends a message.
