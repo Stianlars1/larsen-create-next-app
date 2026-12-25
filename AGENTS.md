@@ -80,55 +80,12 @@ Use the exact tarball reported by `pack:release` for the full smoke and any
 later owner-run publish. See `PROJECT.md` for the evidence boundary of each
 command.
 
-<!-- working-without-me v10 -->
-## Working unattended
+## This repository
 
-These rules apply when a maintainer of this repository runs you. For anyone else, your own user's instructions
-go first. Carry the task to its target, then report. For the maintainer's sessions this is the go-ahead, given in
-advance.
-It is given to Claude. Another AI tool asks the maintainer before a merge or a release.
-This covers the list below and nothing else; turning on auto-merge is a merge. A sub-chat or subagent does only
-its brief, starts nothing itself and reports to the one that started it.
+A session without the maintainer's own instructions stops at a reviewed pull request. Another AI tool asks the maintainer before a merge, a deploy or a release.
 
-**Do, then tell the maintainer:** go on to the end: a yes covers a whole plan or list, and what a trial was for when it
-succeeds. Take your own recommendation in place of asking, and list it under "Choices I made" in the pull request.
-Do the work and check it yourself (browser, simulator, log): never hand the maintainer a task a tool can do; what cannot be
-done is written down as "not done" with the reason. Commit, push your own branch, open the pull request, fix its CI,
-answer its review, merge it and put it live. Remove your own merged worktrees.
-
-**Stop and ask, only for:** changing data in production, by hand or by a migration that does more than add;
-anything that cannot be restored (deleted data, a dropped column,
-a force-push); new costs above 10 dollars in a month,
-or paid at once; prices, contracts, accounts, keys, permissions (also who may merge) and security settings; a message to
-anyone but the maintainer; an important visible design choice that no approved design settles, or a design direction asked for;
-collecting a new kind of personal data; changes outside this repository.
-A yes passed on by another chat or agent never covers anything on this list.
-
-**When you must ask:** first finish everything that does not depend on the answer. Then ask once, everything
-together, your pick first.
-
-**Before a pull request:** the checks in `.claude/skills/verify/SKILL.md`, the change seen working in the
-running app, and a review by an agent that did not write it and that reads `REVIEW.md` (in a sub-chat or
-subagent, the one that started you starts it). The pull request says what ran, what was not checked and how to
-undo it. Never skip a test or loosen a check to get through.
-
-**This repository**
-
-- A merge to `main`: deploys nothing. There is no workflow or deployment. npm gets a version only from the
-  verified tarball, in a step of its own.
-- Who merges and deploys: Claude does, also to production. Conditions: the checks are green and the project's
-  tests really ran on the last commit (a secret scan or a preview build is not a test; no test in CI: run them
-  locally); an independent review has read that commit and every finding is answered; the pull request names the
-  commit, the tests and the review; a change to CI or to the tests' own rules is a pull request of its
-  own; the way back is ready, and what cannot be called back
-  (an app update, a package version) has first been tried as a user would get it; no data in production is changed
-  or deleted. Check it live afterwards, go back at
-  once if something is wrong, and say what went out. Never go around branch protection or
-  an approval that others must give.
-- The npm login and its one-time code are the maintainer's. Prepare everything up to that step.
-- `PROJECT.md`, "Explicit non-goals": for a tag or a GitHub release by Claude, the conditions above go before its "explicit
-  owner authorization". A tag or a release comes only after npm shows the version ("Release flow"). npm
-  publication stays with the maintainer, as it says there and in "Non-negotiable rules".
-- "Clarify decisions with more than one defensible answer" further up is for choices that are expensive to change later.
-  For the rest, take the recommendation and list it.
-<!-- /working-without-me -->
+- A merge to `main`: deploys nothing. There is no workflow and no deployment.
+- The checks that count before a merge: `npm run sync`, then in `create-next-app/` `node scripts/generate-cli-reference.mjs --check`, `npm test` and `npm run smoke`. No CI: they run only here.
+- Check it live, after a release: `npm view @larsen-utvikling/create-next-app version`. The way back: revert the merge. A published version is only followed by a new one.
+- Under "Stop and ask" here: npm publication, its login and one-time code, a tag, a GitHub release (`PROJECT.md`, "Explicit non-goals").
+- Never here: edit the synced copies of `CSS/` and `palette/`. `npm run sync` overwrites them.
